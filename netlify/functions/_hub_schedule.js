@@ -16,6 +16,7 @@ const ROLES = ['Associate', 'Team Lead', 'Manager'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 let schemaReady = false;
 let importChecked = false;
+let leadAccessChecked = false;
 
 function clean(value, max = 120) {
   return String(value == null ? '' : value).trim().slice(0, max);
@@ -107,6 +108,29 @@ async function ensureSchema(db) {
   schemaReady = true;
 }
 
+async function ensureTeamLeadScheduleAccess(db) {
+  if (leadAccessChecked) return;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS hub_sched_migrations (
+      key TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await db.query(`
+    WITH applied AS (
+      INSERT INTO hub_sched_migrations(key)
+      VALUES('2026-12-14-team-lead-weekly-schedule')
+      ON CONFLICT DO NOTHING
+      RETURNING key
+    )
+    UPDATE hub_sched_employees
+    SET role='Team Lead'
+    WHERE EXISTS (SELECT 1 FROM applied)
+      AND LOWER(TRIM(name)) IN ('diana parra','reyna orellana','juan mateo')
+  `);
+  leadAccessChecked = true;
+}
+
 // ---------------------------------------------------------------------------
 // One-time import from FairShift
 // ---------------------------------------------------------------------------
@@ -152,10 +176,14 @@ async function fetchFairShiftSnapshot() {
 async function ensureImported(db, { fetchSnapshot = fetchFairShiftSnapshot } = {}) {
   await ensureSchema(db);
   await hubCleaning.ensureSchema(db);
-  if (importChecked) return;
+  if (importChecked) {
+    await ensureTeamLeadScheduleAccess(db);
+    return;
+  }
   const done = await db.query('SELECT 1 FROM hub_sched_meta WHERE id=1');
   if (done.rows.length) {
     importChecked = true;
+    await ensureTeamLeadScheduleAccess(db);
     return;
   }
   const snapshot = await fetchSnapshot();
@@ -226,6 +254,7 @@ async function ensureImported(db, { fetchSnapshot = fetchFairShiftSnapshot } = {
     }
     await client.query('COMMIT');
     importChecked = true;
+    await ensureTeamLeadScheduleAccess(db);
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
