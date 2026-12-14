@@ -497,13 +497,13 @@
         <b>${esc(dateText(week))} – ${esc(dateText(addDays(week,4)))}</b>
         <button type="button" id="rotationsNext">Next →</button>
         <button type="button" id="rotationsPrint">🖨 Print schedule</button>
-        ${isAdmin()?`<button class="action" type="button" id="rotationsSuggest">✦ Generate suggestions</button>
+        ${isLead()?`<button class="action" type="button" id="rotationsSuggest">✦ Generate suggestions</button>
         <button type="button" id="rotationsPublish" ${!draft.length?'disabled':''}>Publish ${draft.length} suggested</button>`:''}
       </div>
       <p class="rotations-note">Inbound associates clean Inbound areas and Outbound associates clean Outbound areas, based on home department. Suggestions take whoever has worked the most days since their last clean (days out don't count), avoid back-to-back working days (Friday → Monday counts), then give each person the area they've cleaned least recently. Anything already scheduled counts as done, so you can plan next week before today is finished. Existing assignments and completed work are preserved.</p>
       ${conflictPanel()}
       ${previewPanel()}
-      ${isAdmin()&&draft.length?`<p class="rotations-note warning">Review the proposed people and backups below, then publish. Changing a selection updates the draft only until you publish.</p>`:''}
+      ${isLead()&&draft.length?`<p class="rotations-note warning">Review the proposed people and backups below, then publish. Changing a selection updates the draft only until you publish.</p>`:''}
       <div class="rotations-week-wrap"><table class="rotations-week-table"><thead><tr><th style="width:90px">Area</th>${dates.map(d=>`<th>${esc(dayName(d))}<br>${esc(dateText(d))}</th>`).join('')}</tr></thead>
       <tbody>${fields.map((area,i)=>`${i===0||areaSide(fields[i-1])!==areaSide(area)
         ?`<tr class="rotations-group-row"><th colspan="${dates.length+1}">${esc(areaSide(area))}</th></tr>`:''}<tr><th>${esc(area)}</th>${dates.map(date=>{
@@ -512,7 +512,7 @@
         if(r)return`<td><div class="rotations-cell"><b>${esc(personName(r.actualEmployeeId||r.employeeId))}</b>
           <small>${esc(r.status.replace(/_/g,' '))}${r.alternateEmployeeId?' · Backup: '+esc(personName(r.alternateEmployeeId)):''}</small>
           ${r.status==='completed'?'<small class="done">✓ 15 min credited</small>':''}
-          ${isLead()&&(isAdmin()||date===now)&&!locked?`<button data-edit-slot="${esc(date)}|${esc(area)}">Edit / reassign</button>`:''}
+          ${isLead()&&!locked?`<button data-edit-slot="${esc(date)}|${esc(area)}">Edit / reassign</button>`:''}
           ${isAdmin()&&date<=now&&r.status!=='completed'?`<button data-mark-done="${r.id}">✓ Mark as done</button>`:''}
         </div></td>`;
         if(d)return`<td><div class="rotations-cell">
@@ -521,10 +521,10 @@
           <small>Suggested · 15 min</small>
         </div></td>`;
         return`<td><div class="rotations-cell"><small>${locked?'Not scheduled':'Open slot'}</small>
-          ${isLead()&&(isAdmin()||date===now)&&!locked?`<button data-edit-slot="${esc(date)}|${esc(area)}">+ Assign</button>`:''}
+          ${isLead()&&!locked?`<button data-edit-slot="${esc(date)}|${esc(area)}">+ Assign</button>`:''}
         </div></td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>
-      ${isAdmin()&&existing.some(x=>x.status!=='completed'&&x.date>=now)?'<div class="rotations-toolbar"><button id="rotationsClear" type="button">Clear unfinished days this week</button></div>':''}
+      ${isLead()&&existing.some(x=>x.status!=='completed'&&x.date>=now)?'<div class="rotations-toolbar"><button id="rotationsClear" type="button">Clear unfinished days this week</button></div>':''}
     `;
     $('rotationsPrev').onclick=()=>{week=addDays(week,-7);draft=[];preview=null;render();};
     $('rotationsNext').onclick=()=>{week=addDays(week,7);draft=[];preview=null;render();};
@@ -560,17 +560,17 @@
     wireReplan();
   }
   // Problems with duties that haven't happened yet (someone out, back-to-back, wrong
-  // side, booked twice). Nothing changes on its own; Admins fix them from a preview.
+  // side, booked twice). Nothing changes on its own; Admins and Team Leads fix them from a preview.
   function conflictPanel(){
     if(!isLead())return'';
     const issues=LINE.conflicts(data,{today:today()});
     if(!issues.length)return'';
     return`<div class="rotations-note warning"><b>⚠ ${issues.length} schedule problem${issues.length===1?'':'s'} to fix</b>
       <ul style="margin:6px 0 4px 18px;padding:0">${issues.map(c=>`<li>${esc(dayName(c.date))} ${esc(dateText(c.date))} · ${esc(c.area)}: <b>${esc(personName(c.employeeId))}</b> ${esc(c.text.replace(/\d{4}-\d{2}-\d{2}/g,d=>dayName(d)+' '+dateText(d)))}</li>`).join('')}</ul>
-      ${isAdmin()?`<button type="button" id="rotationsFixFlagged">Suggest fixes for these</button>`:'<small>Ask an Admin to fix these from the Weekly schedule.</small>'}</div>`;
+      ${isLead()?`<button type="button" id="rotationsFixFlagged">Suggest fixes for these</button>`:'<small>Ask an Admin or Team Lead to fix these from the Weekly schedule.</small>'}</div>`;
   }
   function previewPanel(){
-    if(!isAdmin())return'';
+    if(!isLead())return'';
     if(!preview)return`<div class="rotations-toolbar"><label class="rotations-note" style="margin:0">Re-plan from
       <input type="date" id="rotationsReplanFrom" min="${today()}" value="${week>today()?week:today()}"></label>
       <button type="button" id="rotationsReplan">↻ Re-plan from here</button></div>`;
